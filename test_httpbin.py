@@ -852,6 +852,13 @@ class HttpbinTestCase(unittest.TestCase):
                     for stale_after in (None, 1, 4) if algorithm else (None,) :
                         self._test_digest_auth(username, password, qop, algorithm, body, stale_after)
 
+    def test_digest_auth_with_percent_encoded_path(self):
+        uri = '/digest-auth/auth/john%20doe/my%20pass'
+        header = self._test_digest_auth_first_challenge(uri).headers.get('WWW-Authenticate')
+        response, _ = self._test_digest_response_for_auth_request(
+            header, 'john doe', 'my pass', 'auth', uri, None)
+        self.assertEqual(response.status_code, 200)
+
     def test_digest_auth_with_wrong_authorization_type(self):
         """Sending an non-digest Authorization header to /digest-auth should return a 401"""
         auth_headers = (
