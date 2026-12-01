@@ -1702,6 +1702,14 @@ class HttpbinTestCase(unittest.TestCase):
         self.assertEqual(parse_multi_value_header('"xyzzy", "r2d2xxxx", "c3piozzzz"'), [ "xyzzy", "r2d2xxxx", "c3piozzzz" ])
         self.assertEqual(parse_multi_value_header('W/"xyzzy", W/"r2d2xxxx", W/"c3piozzzz"'), [ "xyzzy", "r2d2xxxx", "c3piozzzz" ])
         self.assertEqual(parse_multi_value_header('*'), [ "*" ])
+        self.assertEqual(parse_multi_value_header('"a,b", W/"c"'), [ "a,b", "c" ])
+
+    def test_etag_if_none_match_with_comma_in_etag(self):
+        response = self.app.get(
+            '/etag/a,b',
+            headers={ 'If-None-Match': '"a,b"' }
+        )
+        self.assertEqual(response.status_code, 304)
 
 if __name__ == '__main__':
     unittest.main()
