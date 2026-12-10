@@ -1800,7 +1800,15 @@ def range_request(numbytes):
     else:
         chunk_size = 10 * 1024
 
-    duration = float(params.get("duration", 0))
+    try:
+        duration = parse_seconds(params.get("duration", "0"))
+    except ValueError as error:
+        return error_response(400, "invalid duration: %s" % error)
+    if duration < 0:
+        return error_response(
+            400, "invalid duration: duration %gs shorter than 0s" % duration
+        )
+    duration = min(duration, 10)
     pause_per_byte = duration / numbytes
 
     request_headers = get_headers()
