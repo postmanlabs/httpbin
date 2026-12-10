@@ -12,6 +12,7 @@ from werkzeug.http import parse_dict_header
 from werkzeug.test import Client
 from hashlib import md5, sha256, sha512
 from io import BytesIO
+from unittest import mock
 
 import httpbin
 from httpbin.helpers import parse_multi_value_header
@@ -1553,6 +1554,22 @@ class HttpbinTestCase(unittest.TestCase):
         self.assertEqual(response.headers.get('Accept-ranges'), 'bytes')
         self.assertEqual(response.headers.get('Content-Length'), '15')
         self.assertEqual(self.get_data(response), 'klmnopqrstuvwxy'.encode('utf8'))
+
+    def test_request_range_with_an_invalid_duration_is_a_400(self):
+        for value in ('abc', 'nan', '1e400', '-1', '-0.5'):
+            response = self.app.get('/range/10?duration=' + value)
+            self.assertEqual(response.status_code, 400, value)
+            self.assertNotIn('Content-Range', response.headers, value)
+            error = json.loads(response.data.decode('utf-8'))
+            self.assertTrue(error['detail'].startswith('invalid duration: '))
+
+    @local_only('replaces time.sleep in the in-process app')
+    def test_request_range_duration_is_at_most_10_seconds(self):
+        pauses = []
+        with mock.patch('httpbin.core.time.sleep', pauses.append):
+            response = self.app.get('/range/10?duration=3600&chunk_size=5')
+            self.assertEqual(self.get_data(response), b'abcdefghij')
+        self.assertEqual(sum(pauses), 10)
 
     def test_request_range_first_15_bytes(self):
         response = self.app.get(
