@@ -1131,6 +1131,37 @@ class HttpbinTestCase(unittest.TestCase):
         self.assertEqual(len(self.get_data(response)), 400)
         self.assertEqual(response.status_code, 500)
 
+    def test_invalid_number_parameters_are_a_400(self):
+        for uri, name in (
+            ('/drip?duration=abc', 'duration'),
+            ('/drip?duration=nan', 'duration'),
+            ('/drip?duration=-1', 'duration'),
+            ('/drip?duration=inf', 'duration'),
+            ('/drip?duration=0&delay=inf', 'delay'),
+            ('/drip?duration=0&delay=-1', 'delay'),
+            ('/drip?duration=0&numbytes=abc', 'numbytes'),
+            ('/drip?duration=0&code=abc', 'code'),
+            ('/bytes/10?seed=abc', 'seed'),
+            ('/stream-bytes/10?seed=abc', 'seed'),
+            ('/stream-bytes/10?chunk_size=abc', 'chunk_size'),
+            ('/range/10?chunk_size=abc', 'chunk_size'),
+        ):
+            response = self.app.get(uri)
+            self.assertEqual(response.status_code, 400, uri)
+            error = json.loads(response.data.decode('utf-8'))
+            self.assertTrue(
+                error['detail'].startswith('invalid %s: ' % name), uri)
+
+    def test_empty_number_parameters_use_the_default(self):
+        response = self.app.get('/drip?numbytes=&duration=0&delay=&code=')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(self.get_data(response)), 10)
+        for uri in ('/bytes/10?seed=', '/stream-bytes/10?seed=&chunk_size=',
+                    '/range/10?chunk_size='):
+            response = self.app.get(uri)
+            self.assertEqual(response.status_code, 200, uri)
+            self.assertEqual(len(self.get_data(response)), 10, uri)
+
     def test_get_bytes(self):
         response = self.app.get('/bytes/1024')
         self.assertEqual(len(self.get_data(response)), 1024)
@@ -1149,6 +1180,12 @@ class HttpbinTestCase(unittest.TestCase):
         self.assertEqual(
             response.data, b'\xc5\xd7\x14\x84\xf8\xcf\x9b\xf4\xb7o'
         )
+
+    def test_bytes_with_a_seed_over_64_bits(self):
+        uri = '/bytes/10?seed=' + '9' * 30
+        response = self.app.get(uri)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, self.app.get(uri).data)
 
     def test_stream_bytes(self):
         response = self.app.get('/stream-bytes/1024')

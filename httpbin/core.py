@@ -64,6 +64,7 @@ from .helpers import (
     prefers_json,
     accepts_any_type,
     parse_integer,
+    number_arg,
     redirect_to_arg,
     parse_seconds,
     is_true_param,
@@ -1512,15 +1513,27 @@ def drip():
         description: A dripped response.
     """
     args = CaseInsensitiveDict(request.args.items())
-    duration = float(args.get("duration", 2))
-    numbytes = min(int(args.get("numbytes", 10)), (10 * 1024 * 1024))  # set 10MB limit
-    code = int(args.get("code", 200))
+    try:
+        duration = number_arg(args, "duration", 2, parse_seconds)
+        delay = number_arg(args, "delay", 0, parse_seconds)
+        numbytes = number_arg(args, "numbytes", 10)
+        code = number_arg(args, "code", 200)
+    except ValueError as error:
+        return error_response(400, str(error))
+    for name, seconds in (("duration", duration), ("delay", delay)):
+        if seconds < 0:
+            return error_response(
+                400, "invalid %s: duration %gs shorter than 0s" % (name, seconds)
+            )
+        if seconds == float("inf"):
+            return error_response(400, "invalid %s: value out of range" % name)
+    numbytes = min(numbytes, (10 * 1024 * 1024))  # set 10MB limit
 
     if numbytes <= 0:
         response = Response("number of bytes must be positive", status=400)
         return response
 
-    delay = whole_milliseconds(float(args.get("delay", 0)))
+    delay = whole_milliseconds(delay)
     duration = whole_milliseconds(duration)
     # The pause comes between writes, so n bytes take n - 1 pauses; round up
     # to the nanosecond so the writes fill the duration.
@@ -1719,7 +1732,10 @@ def random_bytes(n):
     n = min(n, 100 * 1024)  # set 100KB limit
 
     params = CaseInsensitiveDict(request.args.items())
-    rng = random.Random(int(params["seed"]) if "seed" in params else None)
+    try:
+        rng = random.Random(number_arg(params, "seed", None, int))
+    except ValueError as error:
+        return error_response(400, str(error))
 
     response = make_response()
 
@@ -1748,12 +1764,11 @@ def stream_random_bytes(n):
     n = min(n, 100 * 1024)  # set 100KB limit
 
     params = CaseInsensitiveDict(request.args.items())
-    rng = random.Random(int(params["seed"]) if "seed" in params else None)
-
-    if "chunk_size" in params:
-        chunk_size = max(1, int(params["chunk_size"]))
-    else:
-        chunk_size = 10 * 1024
+    try:
+        rng = random.Random(number_arg(params, "seed", None, int))
+        chunk_size = max(1, number_arg(params, "chunk_size", 10 * 1024))
+    except ValueError as error:
+        return error_response(400, str(error))
 
     def generate_bytes():
         chunks = bytearray()
@@ -1798,10 +1813,10 @@ def range_request(numbytes):
         return response
 
     params = CaseInsensitiveDict(request.args.items())
-    if "chunk_size" in params:
-        chunk_size = max(1, int(params["chunk_size"]))
-    else:
-        chunk_size = 10 * 1024
+    try:
+        chunk_size = max(1, number_arg(params, "chunk_size", 10 * 1024))
+    except ValueError as error:
+        return error_response(400, str(error))
 
     try:
         duration = parse_seconds(params.get("duration", "0"))
