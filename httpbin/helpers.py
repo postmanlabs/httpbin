@@ -390,6 +390,18 @@ def parse_seconds(text):
     return value
 
 
+def number_arg(args, name, default, parse=parse_integer):
+    """The number in the query parameter called name, or default if it is
+    missing or empty. A bad value raises ValueError with the name in it."""
+    text = args.get(name)
+    if not text:
+        return default
+    try:
+        return parse(text)
+    except ValueError as error:
+        raise ValueError('invalid %s: %s' % (name, error))
+
+
 def servable_status(value):
     """The status a caller may ask for with ?status=N, or None: one plain
     number from 200 to 599 where a body is allowed, so not 204, 205 or 3xx."""
