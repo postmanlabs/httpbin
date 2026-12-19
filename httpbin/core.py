@@ -62,7 +62,6 @@ from .helpers import (
     cookie_attributes,
     cookie_domain_error,
     prefers_json,
-    accepts_any_type,
     parse_integer,
     redirect_to_arg,
     parse_seconds,
@@ -1933,22 +1932,21 @@ def image():
         description: An image.
     """
 
-    headers = get_headers()
-    if "accept" not in headers:
+    if "Accept" not in request.headers:
         return image_png()  # Default media type to png
 
-    accept = headers["accept"].lower()
-
-    if "image/webp" in accept:
-        return image_webp()
-    elif "image/svg+xml" in accept:
-        return image_svg()
-    elif "image/jpeg" in accept:
-        return image_jpeg()
-    elif "image/png" in accept or "image/*" in accept or accepts_any_type(accept):
-        return image_png()
-    else:
-        return status_code(406)  # Unsupported media type
+    images = {
+        "image/webp": image_webp,
+        "image/svg+xml": image_svg,
+        "image/jpeg": image_jpeg,
+        "image/png": image_png,
+    }
+    accept = request.accept_mimetypes
+    # Keep the order above for explicit ties and prefer PNG for wildcard ties.
+    explicit = {mime.lower() for mime, _ in accept}
+    offers = sorted(images, key=lambda mime: mime != "image/png" and mime not in explicit)
+    best = accept.best_match(offers)
+    return images[best]() if best else status_code(406)
 
 
 @app.route("/image/png")

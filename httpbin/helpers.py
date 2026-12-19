@@ -599,23 +599,6 @@ def prefers_json(accept_values):
     return json_q > 0 and (json_q > text_q or (json_q == text_q and json_pos < text_pos))
 
 
-def accepts_any_type(accept):
-    """Return true if Accept has a */* range that is not refused (q above 0)."""
-    for media_range in split_outside_quotes(accept, ','):
-        parts = split_outside_quotes(media_range, ';')
-        if parts[0].strip() != '*/*':
-            continue
-        quality = 1.0
-        for param in parts[1:]:
-            name, has_value, value = param.partition('=')
-            if name.strip().lower() == 'q':
-                q = _quality(value, bool(has_value))
-                quality = 0 if q is None or q > 1 else q
-        if quality > 0:
-            return True
-    return False
-
-
 def status_code(code):
     """Returns response object of given status code."""
 

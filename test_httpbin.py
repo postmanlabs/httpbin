@@ -1265,13 +1265,33 @@ class HttpbinTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_image_accepts_any_type(self):
-        for accept in ('*/*', 'text/html,image/avif,*/*;q=0.8'):
+        for accept in ('*/*', 'image/*', 'text/html,image/avif,*/*;q=0.8'):
             response = self.app.get('/image', headers={'Accept': accept})
             self.assertEqual(response.status_code, 200, accept)
             self.assertEqual(response.headers.get('Content-Type'), 'image/png')
         for accept in ('*/*;q=0', 'image/avif', 'text/html'):
             response = self.app.get('/image', headers={'Accept': accept})
             self.assertEqual(response.status_code, 406, accept)
+
+    def test_image_honors_accept_quality(self):
+        for accept, expected in (
+            ('image/webp;q=0.2, image/jpeg;q=0.9', 'image/jpeg'),
+            ('image/webp;q=0, image/*', 'image/png'),
+            ('image/png;q=0, image/*', 'image/webp'),
+            ('image/svg+xml, image/webp', 'image/webp'),
+            ('IMAGE/PNG, image/jpeg', 'image/jpeg'),
+            ('image/*, image/jpeg', 'image/jpeg'),
+        ):
+            with self.subTest(accept=accept):
+                response = self.app.get('/image', headers={'Accept': accept})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers.get('Content-Type'), expected)
+
+    def test_image_rejects_unacceptable_types(self):
+        for accept in ('image/png;q=0', 'image/*;q=0, */*', 'image/png-old'):
+            with self.subTest(accept=accept):
+                response = self.app.get('/image', headers={'Accept': accept})
+                self.assertEqual(response.status_code, 406)
 
     def test_status_endpoint_invalid_code(self):
         response = self.app.get(path='/status/4!9')
